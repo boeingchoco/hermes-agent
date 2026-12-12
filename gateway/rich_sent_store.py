@@ -12,6 +12,7 @@ inbound. Best-effort and dependency-free: every operation swallows errors and de
 from __future__ import annotations
 
 import asyncio
+import logging
 import os
 import threading
 import time
@@ -35,20 +36,28 @@ def _store_path() -> str:
 
 def _update(chat_id, message_id, fields: dict) -> bool:
     """Merge ``fields`` into the ``(chat_id, message_id)`` entry; False (nothing raised) on any failure."""
+    return _update_many(chat_id, (message_id,), fields)
+
+
+def _update_many(chat_id, message_ids, fields: dict) -> bool:
+    """Publish a logical delivery in one read/merge/replace under the writer lock."""
     path = _store_path()
     with _LOCK:
         try:
             os.makedirs(os.path.dirname(path), exist_ok=True)
             data = read_json_or_empty(path)
-            key = f"{chat_id}:{message_id}"
-            entry = data.get(key)
-            entry = entry if isinstance(entry, dict) else {}
-            data[key] = {**entry, **fields, "ts": int(time.time())}
+            timestamp = int(time.time())
+            for message_id in message_ids:
+                key = f"{chat_id}:{message_id}"
+                entry = data.get(key)
+                entry = entry if isinstance(entry, dict) else {}
+                data[key] = {**entry, **fields, "ts": timestamp}
             if len(data) > _MAX_ENTRIES:  # trim oldest by timestamp
                 for k, _ in sorted(data.items(), key=lambda kv: kv[1].get("ts", 0))[: len(data) - _MAX_ENTRIES]:
                     data.pop(k, None)
             atomic_json_write(path, data, indent=None)  # see _LOCK
         except Exception:
+            logging.getLogger(__name__).debug("Sent index update failed", exc_info=True)
             return False
     return True
 
@@ -93,8 +102,9 @@ def lookup(chat_id, message_id) -> Optional[str]:
 
 def record_marker(chat_id, message_ids, key: str, value: str) -> None:
     """Tag each of ``message_ids`` (one logical send split into several messages) with ``key=value``."""
-    for message_id in dict.fromkeys(str(m) for m in message_ids if m is not None):
-        _update(chat_id, message_id, {key: value})
+    ids = dict.fromkeys(str(m) for m in message_ids if m is not None)
+    if ids:
+        _update_many(chat_id, ids, {key: value})
 
 
 def lookup_marker(chat_id, message_id, key: str) -> Optional[str]:

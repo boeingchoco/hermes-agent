@@ -56,3 +56,25 @@ def test_concurrent_record_async_calls_lose_no_entry(isolated_store, monkeypatch
     asyncio.run(go())
     assert rich_sent_store.lookup("chat", "1") == "one"
     assert rich_sent_store.lookup("chat", "2") == "two"
+
+
+def test_split_delivery_publishes_all_markers_together(isolated_store, monkeypatch):
+    """Readers see all landed ids together, including the caption already saved by the adapter."""
+    monkeypatch.setattr(rich_sent_store, "_MAX_ENTRIES", 3)
+    rich_sent_store.record("chat", "old", "evict me")
+    rich_sent_store.record("chat", "2", "caption")
+    published = []
+    write = rich_sent_store.atomic_json_write
+
+    def observe(path, data, **kwargs):
+        write(path, data, **kwargs)
+        published.append(set(rich_sent_store.read_json_or_empty(path)))
+
+    monkeypatch.setattr(rich_sent_store, "atomic_json_write", observe)
+    rich_sent_store.record_marker("chat", [None], "report", "empty")
+    rich_sent_store.record_marker("chat", [1, "2", None, 2, 3], "report", "daily")
+
+    assert published == [{"chat:1", "chat:2", "chat:3"}]
+    assert rich_sent_store.lookup("chat", "2") == "caption"
+    for message_id in ("1", "2", "3"):
+        assert rich_sent_store.lookup_marker("chat", message_id, "report") == "daily"
