@@ -246,6 +246,12 @@ def _scan_shell(text: str, start: int = 0, end: int | None = None, *, subst: str
             if budget.remaining < 0:
                 raise ParserBudgetExceeded
         ch = text[i]
+        # Only these characters can change the lexical state or open a span.
+        # Charge above and yield individually: callers depend on every position.
+        if ch not in "#\\'\"$`":
+            yield ("char", i, i + 1, quote)
+            i += 1
+            continue
         kind, j = "char", i + 1
         if comments and quote is None and _is_shell_comment_start(text, i):
             kind, j = "comment", text.find("\n", i, n)
@@ -253,7 +259,7 @@ def _scan_shell(text: str, start: int = 0, end: int | None = None, *, subst: str
                 j = n
         elif quote != "'" and ch == "\\" and i + 1 < n:
             kind, j = "esc", i + 2
-        elif ch == quote or (quote is None and ch in "'\""):
+        elif ch in "'\"" and quote in (None, ch):
             kind = "quote"
         elif quote != "'" and ("q" if quote else "u") in subst and (
             ch == "`" or text.startswith("$(", i) or (brace and not quote and text.startswith("${", i))
