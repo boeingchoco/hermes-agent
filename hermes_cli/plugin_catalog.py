@@ -26,7 +26,7 @@ from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, field
-from functools import cache
+from functools import cache, lru_cache
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -730,6 +730,39 @@ def load_catalog_live() -> list[PluginCatalogEntry]:
     a cache fetched before the bump must not re-install the old one (see :func:`_prefer_in_tree_entry`)."""
     merged = entries_from_live_payload(_catalog_payload())
     return merged if merged is not None else load_catalog()
+
+
+def _platform_catalog_key() -> tuple | None:
+    """Only a fresh disk-backed merge can be shared. Manual updates own a separate payload."""
+    from utils import file_cache_version
+
+    if _update_catalog.get() is not None or live_cache_signature() is None:
+        return None
+    live = _live_cache_path()
+    root = get_catalog_dir()
+    try:
+        # Directory mtime misses in-place pin edits. Match the YAML reader's replacement and
+        # same-tick checks, and bind the live file to its owning home.
+        return (live, file_cache_version(live), root,
+                tuple((p.name, file_cache_version(p)) for p in sorted(root.glob("*.yaml"))))
+    except OSError:
+        return None
+
+
+@lru_cache(maxsize=2)
+def _cached_platforms(key: tuple) -> tuple[PluginCatalogEntry, ...] | None:
+    entries = load_catalog_cached()
+    if entries is None:
+        return None
+    return tuple(e for e in entries if e.category == "platform")
+
+
+def load_platform_catalog() -> list[PluginCatalogEntry]:
+    """Reuse just the platform subset for setup pages. Removal and install state stay live."""
+    key = _platform_catalog_key()
+    if key is not None and (entries := _cached_platforms(key)) is not None:
+        return copy.deepcopy(list(entries))
+    return [e for e in load_catalog_live() if e.category == "platform"]
 
 
 # Curated display fields a published doc older than the field does not carry. ``generated_at`` is the

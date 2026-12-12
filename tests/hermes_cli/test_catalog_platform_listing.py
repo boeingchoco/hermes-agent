@@ -192,3 +192,62 @@ def test_channels_page_poll_signature_moves_when_a_platform_plugin_lands_elsewhe
     assert poll() == loaded  # nothing moved: the page does not reload
     _install_late_platform("lateplug", "lateplug")  # the background default install lands
     assert poll() != loaded
+
+
+def test_platform_list_reuses_only_unchanged_catalog_data(tmp_path, monkeypatch):
+    import json
+    from unittest.mock import Mock
+
+    from hermes_cli import plugin_catalog as catalog
+    from hermes_cli.catalog_platform_listing import available_catalog_platforms
+
+    root = tmp_path / "catalog"
+    root.mkdir()
+    monkeypatch.setattr(catalog, "get_catalog_dir", lambda: root)
+    cache = get_hermes_home() / "cache" / "plugin-catalog.json"
+    cache.parent.mkdir(exist_ok=True)
+    entry = dict(name="chatone", tier="official", category="platform",
+                 repo="https://github.com/example/chatone", sha="1" * 40)
+    cache.write_text(json.dumps({"entries": [entry]}), encoding="utf-8")
+    tree = root / "chatone.yaml"
+    tree.write_text(json.dumps(dict(entry, title="First")), encoding="utf-8")
+    parse = Mock(wraps=catalog.entry_from_mapping)
+    monkeypatch.setattr(catalog, "entry_from_mapping", parse)
+
+    def titles(provided=()):
+        return [row.title for row in available_catalog_platforms(provided)]
+
+    assert titles() == ["First"]
+    parse.reset_mock()
+    assert titles(["chatone"]) == []
+    assert titles() == ["First"]
+    parse.assert_not_called()
+
+    tree.write_text(json.dumps(dict(entry, title="Other")), encoding="utf-8")
+    assert titles() == ["Other"]
+    cache.write_text(json.dumps({"entries": [dict(entry, title="Live")]}), encoding="utf-8")
+    assert titles() == ["Live"]
+    (root / "removed.yaml").write_text("removed:\n  - name: chatone\n", encoding="utf-8")
+    assert titles() == []
+
+
+def test_cached_platforms_are_private_to_the_reader_and_yield_to_forced_refresh(tmp_path, monkeypatch):
+    import json
+
+    from hermes_cli import plugin_catalog as catalog
+
+    monkeypatch.setattr(catalog, "get_catalog_dir", lambda: tmp_path / "empty")
+    entry = dict(name="chatone", tier="official", category="platform",
+                 repo="https://github.com/example/chatone", sha="1" * 40, platforms=["linux"])
+    home = get_hermes_home()
+    cache = home / "cache" / "plugin-catalog.json"
+    cache.parent.mkdir(exist_ok=True)
+    cache.write_text(json.dumps({"entries": [entry]}), encoding="utf-8")
+    catalog.load_platform_catalog()[0].platforms.clear()
+    assert catalog.load_platform_catalog()[0].platforms == ["linux"]
+
+    monkeypatch.setattr(catalog, "fetch_live_catalog", lambda **kw: {"entries": [dict(entry, name="new")]})
+    with catalog.refresh_catalog_once():
+        assert catalog.load_platform_catalog()[0].name == "new"
+    os.utime(cache, (1, 1))
+    assert catalog.load_platform_catalog()[0].name == "new"
