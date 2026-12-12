@@ -431,3 +431,32 @@ class TestCodexAppServerAnchor:
 
 if __name__ == "__main__":
     raise SystemExit(pytest.main([__file__, "-v"]))
+
+
+def test_turn_reuses_text_digests_without_masking_prefix_edits(monkeypatch):
+    from agent import usage_anchor
+
+    messages = [_msg("user", "original"), {"role": "assistant", "tool_calls": [{"id": "a"}]},
+                _msg("tool", "response")]
+    expected = capture_usage_anchor(123, 4, messages)
+    encoded = []
+    dumps = usage_anchor.json.dumps
+
+    def count(payload, **kwargs):
+        if isinstance(payload, dict) and payload.get("role") == "user":
+            encoded.append(payload["content"])
+        return dumps(payload, **kwargs)
+
+    monkeypatch.setattr(usage_anchor.json, "dumps", count)
+    with usage_anchor.turn_fingerprints():
+        assert capture_usage_anchor(123, 4, messages) == expected
+        assert anchored_context_tokens([dict(m) for m in messages], expected) == 127
+        assert encoded == ["original"]
+        messages[0]["content"] = "rewritten"
+        assert anchored_context_tokens(messages, expected) is None
+        messages[0]["content"] = "original"
+        messages[1]["tool_calls"][0]["id"] = "b"
+        assert anchored_context_tokens(messages, expected) is None
+    with usage_anchor.turn_fingerprints():
+        capture_usage_anchor(123, 4, messages)
+    assert encoded == ["original", "rewritten", "original"]

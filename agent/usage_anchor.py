@@ -19,6 +19,8 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+from contextlib import contextmanager
+from contextvars import ContextVar
 from typing import Any, Dict, List, Optional
 
 from persistence.workers.vocabulary import CONTEXT_ROUTE_MODEL_CONFIG_KEY, USAGE_ANCHOR_MODEL_CONFIG_KEY
@@ -31,11 +33,53 @@ logger = logging.getLogger(__name__)
 _FINGERPRINT_KEYS = ("role", "content", "api_content", "tool_call_id", "tool_calls")
 
 
+class _TextFingerprints:
+    """Bound both the number of rows and the text retained after a prefix rewrite."""
+
+    def __init__(self) -> None:
+        self.entries: dict[tuple, str] = {}
+        self.remaining_chars = 4 * 1024 * 1024
+
+    def digest(self, values: tuple) -> str:
+        if (hit := self.entries.get(values)) is not None:
+            return hit
+        result = _digest(values)
+        size = sum(len(v) for v in values if v is not None)
+        if len(self.entries) < 2048 and size <= self.remaining_chars:
+            self.entries[values] = result
+            self.remaining_chars -= size
+        return result
+
+
+_turn_text: ContextVar[_TextFingerprints | None] = ContextVar("usage_anchor_text", default=None)
+
+
+@contextmanager
+def turn_fingerprints():
+    """Share immutable field values across preflight, request assembly and usage capture."""
+    memo = _TextFingerprints()
+    token = _turn_text.set(memo)
+    try:
+        yield
+    finally:
+        _turn_text.reset(token)
+        memo.entries.clear()  # A worker may still hold a copy of this context.
+
+
 def message_fingerprint(msg: Any) -> Optional[str]:
     """Stable digest of one transcript message over its provider-visible, persisted fields."""
     if not isinstance(msg, dict):
         return None
-    payload = {k: msg.get(k) for k in _FINGERPRINT_KEYS if msg.get(k) is not None}
+    values = tuple(msg.get(k) for k in _FINGERPRINT_KEYS)
+    memo = _turn_text.get()
+    # Structured content and tool calls can change in place. Always serialize those anew.
+    if memo is not None and all(v is None or type(v) is str for v in values):
+        return memo.digest(values)
+    return _digest(values)
+
+
+def _digest(values: tuple) -> str:
+    payload = {k: v for k, v in zip(_FINGERPRINT_KEYS, values) if v is not None}
     try:
         raw = json.dumps(payload, sort_keys=True, default=str, ensure_ascii=True, separators=(",", ":"))
     except (TypeError, ValueError):
