@@ -30,8 +30,8 @@ You need Linux x64, Git, Docker, Node.js 26 or later, and the pnpm version pinne
 git clone https://github.com/NousResearch/hermes-agent.git
 cd hermes-agent
 git remote add light https://github.com/boeingchoco/hermes-agent.git
-git fetch light light-windows
-git switch -c light-windows light/light-windows
+git fetch light fix/hermes-optimize
+git switch -c fix/hermes-optimize light/fix/hermes-optimize
 pnpm install --frozen-lockfile
 ```
 
