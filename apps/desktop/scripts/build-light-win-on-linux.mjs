@@ -12,7 +12,8 @@ const source = path.resolve(app, '../..')
 const platform = 'win32'
 const arch = 'x64'
 const git = (...args) => execFileSync('git', args, { cwd: source, encoding: 'utf8' }).trim()
-const upstream = git('rev-parse', '--short=7', 'origin/main')
+// The upstream commit this branch is based on, not wherever origin/main has moved since.
+const upstream = git('merge-base', 'origin/main', 'HEAD').slice(0, 7)
 const base = process.env.HERMES_LIGHT_BASE_VERSION
 if (!/^\d+\.\d+\.\d+$/.test(base ?? '')) throw new Error('Set HERMES_LIGHT_BASE_VERSION, for example 1.0.8')
 
