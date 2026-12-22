@@ -35,7 +35,8 @@ export function applyDesktopIdentity(
   },
   identity: Readonly<ProductIdentity> = PRODUCT_IDENTITY
 ): string | null {
-  if (!identity.token && identity.appNamePascal === identity.artifactNamePascal) {
+  // Light installs beside the full app: sharing its userData would share the single-instance lock.
+  if (!identity.light && !identity.token && identity.appNamePascal === identity.artifactNamePascal) {
     return null
   }
 

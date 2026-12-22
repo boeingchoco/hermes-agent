@@ -117,6 +117,28 @@ test('nonstable runtime pins userData before the app name can change', async ():
   }
 })
 
+test('stable light keeps its own userData beside the full app', async (): Promise<void> => {
+  const light: ProductIdentity = await identityForVariant('light')
+  const runtime: { applyDesktopIdentity: typeof applyDesktopIdentity } = await import('./product-identity')
+  const root: string = fs.mkdtempSync(path.join(os.tmpdir(), 'identity-light-'))
+  let userData: string = path.join(root, 'Hermes')
+
+  const app: Parameters<typeof applyDesktopIdentity>[0] = {
+    getPath: (): string => root,
+    setPath: (_key: string, value: string): void => {
+      userData = value
+    },
+    setName: (): void => {}
+  }
+
+  try {
+    assert.equal(runtime.applyDesktopIdentity(app, light), 'Hermes Light')
+    assert.equal(userData, path.join(root, 'HermesLight'))
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true })
+  }
+})
+
 test.each([
   [undefined, 'Hermes', 'hermes', 'latest', 'canary'],
   ['bundled', 'Hermes Agent', 'hermes', 'latest', 'canary'],
