@@ -4666,11 +4666,7 @@ function writeDefaultProjectDir(dir) {
   }
 }
 
-// Light is remote-only: never adopt a Hermes runtime installed on this machine.
-const installedRuntimeGate = createInstalledRuntimeGate(
-  isLightVariant() ? { ...process.env, HERMES_DESKTOP_IGNORE_EXISTING: '1' } : process.env,
-  rememberLog
-)
+const installedRuntimeGate = createInstalledRuntimeGate(process.env, rememberLog, isLightVariant())
 // Boot rungs fall through to the first-run install card, so a timed-out probe is "unknown", not "absent" (#79087).
 const BOOT_RUNG_PROBE = { hermesHome: HERMES_HOME, onProbeTimeout: 'accept', log: rememberLog } as const
 
@@ -16677,13 +16673,8 @@ ipcMain.handle('hermes:deep-link-ready', () => {
 })
 
 function registerDeepLinkProtocol() {
-  // Light runs beside the full app, which keeps hermes://.
-  if (isLightVariant()) {
-    return
-  }
-
   registerDeepLinkProtocolWith({
-    app, protocol: HERMES_PROTOCOL, env: process.env, defaultApp: Boolean(process.defaultApp),
+    app, light: isLightVariant(), protocol: HERMES_PROTOCOL, env: process.env, defaultApp: Boolean(process.defaultApp),
     argv: process.argv, execPath: process.execPath, resolve: entry => path.resolve(entry), log: rememberLog
   })
 }

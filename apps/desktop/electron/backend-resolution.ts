@@ -55,18 +55,20 @@ export async function resolvePublishedLauncherInstall(
  * The bundled payload, HERMES_DESKTOP_HERMES_ROOT, an unpackaged checkout and
  * HERMES_DESKTOP_HERMES resolve before this rung and are not affected.
  *
+ * Light is remote-only, so it always skips installed runtimes.
+ *
  * A runtime this launch installed is always used. Skipping it would send the
  * post-install re-resolve (and every later resolve) back to the installer.
  */
-export function createInstalledRuntimeGate(env: NodeJS.ProcessEnv, log: (message: string) => void) {
+export function createInstalledRuntimeGate(env: NodeJS.ProcessEnv, log: (message: string) => void, light = false) {
   let installedThisLaunch = false
-  const skipsInstalled = () => env.HERMES_DESKTOP_IGNORE_EXISTING === '1' && !installedThisLaunch
+  const skipsInstalled = () => (light || env.HERMES_DESKTOP_IGNORE_EXISTING === '1') && !installedThisLaunch
 
   return {
     /** The ACTIVE_HERMES_ROOT rung: probe the installed runtime unless the flag skips it. */
     async resolve<T>(root: string, probe: () => Promise<T | null>): Promise<T | null> {
       if (skipsInstalled()) {
-        log(`[bootstrap] HERMES_DESKTOP_IGNORE_EXISTING=1; skipping the installed runtime at ${root}`)
+        log(`[bootstrap] ${light ? 'Light is remote-only' : 'HERMES_DESKTOP_IGNORE_EXISTING=1'}; skipping the installed runtime at ${root}`)
 
         return null
       }

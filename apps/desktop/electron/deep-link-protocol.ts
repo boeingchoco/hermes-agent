@@ -12,6 +12,8 @@ export interface ProtocolRegistrar {
 
 export interface DeepLinkProtocolOptions {
   app: ProtocolRegistrar
+  /** Light runs beside the full app, which keeps `hermes://`. */
+  light?: boolean
   protocol: string
   env: NodeJS.ProcessEnv
   /** `process.defaultApp`: running as `electron <dir>` rather than a packaged binary. */
@@ -64,7 +66,13 @@ export function extractDeepLink(argv: unknown, schemes: readonly string[]): stri
 }
 
 export function registerDeepLinkProtocol(options: DeepLinkProtocolOptions): void {
-  const { app, protocol, env, defaultApp, argv, execPath, resolve, log } = options
+  const { app, light, protocol, env, defaultApp, argv, execPath, resolve, log } = options
+
+  if (light) {
+    log(`[deeplink] ${protocol}:// left to the full app (Light)`)
+
+    return
+  }
 
   if (env.HERMES_DESKTOP_SKIP_PROTOCOL_REGISTRATION === '1') {
     log(`[deeplink] ${protocol}:// registration skipped (HERMES_DESKTOP_SKIP_PROTOCOL_REGISTRATION)`)

@@ -59,4 +59,11 @@ describe('installed runtime gate', () => {
     env.HERMES_DESKTOP_IGNORE_EXISTING = '1'
     await expect(runtime.resolve(ROOT, async () => active)).resolves.toBeNull()
   })
+
+  it('skips the installed runtime in Light without the flag', async () => {
+    const probe = vi.fn(async () => active)
+
+    await expect(createInstalledRuntimeGate({}, vi.fn(), true).resolve(ROOT, probe)).resolves.toBeNull()
+    expect(probe).not.toHaveBeenCalled()
+  })
 })

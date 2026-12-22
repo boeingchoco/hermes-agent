@@ -4,13 +4,14 @@ import { test } from 'vitest'
 
 import { handleLaunchDeepLink, registerDeepLinkProtocol } from './deep-link-protocol'
 
-function run(env: NodeJS.ProcessEnv, defaultApp = true) {
+function run(env: NodeJS.ProcessEnv, defaultApp = true, light = false) {
   const calls: unknown[][] = []
   const log: string[] = []
   registerDeepLinkProtocol({
     app: { setAsDefaultProtocolClient: (...args: unknown[]) => { calls.push(args);
 
  return true } },
+    light,
     protocol: 'hermes',
     env,
     defaultApp,
@@ -30,6 +31,10 @@ test('the E2E/dev guard leaves the OS hermes:// handler untouched; normal launch
 
   assert.deepEqual(run({}).calls, [['hermes', '/electron', ['/checkout/.']]])
   assert.deepEqual(run({}, false).calls, [['hermes']])
+})
+
+test('Light leaves hermes:// to the full app installed beside it', () => {
+  assert.deepEqual(run({}, false, true).calls, [])
 })
 
 function launch(url: string, ready = true) {
