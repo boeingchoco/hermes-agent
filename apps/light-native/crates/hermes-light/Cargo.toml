@@ -1,0 +1,43 @@
+[package]
+name = "hermes-light"
+description = "Hermes Light Native: a remote-only Hermes desktop client drawn with GPUI."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+build = "build.rs"
+
+[[bin]]
+name = "hermes-light-native"
+path = "src/main.rs"
+
+[features]
+# In-process UI driver for tests (GPUI_KIT_DRIVER). Never enabled in shipped builds.
+driver = ["gpui-kit/driver", "gpui-kit/driver-in-release"]
+
+[dependencies]
+hermes-client = { path = "../hermes-client" }
+anyhow.workspace = true
+base64.workspace = true
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+futures.workspace = true
+gpui-kit = { version = "=1.1.0", features = ["syntect"] }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp", "bmp"] }
+log.workspace = true
+parking_lot.workspace = true
+smallvec = "1"
+serde.workspace = true
+serde_json.workspace = true
+sys-locale = "0.3"
+tokio.workspace = true
+uuid.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Security", "Win32_System_Threading", "Win32_UI_WindowsAndMessaging"] }
+
+[build-dependencies]
+embed-resource = "3"
+
+[lints]
+workspace = true
