@@ -40,7 +40,9 @@ def main():
     out = pathlib.Path(sys.argv[1])
     out.mkdir(parents=True, exist_ok=True)
     command = ["cargo", "metadata", "--format-version", "1", "--locked", "--filter-platform", TARGET]
-    meta = json.loads(subprocess.run(command, cwd=ROOT, check=True, capture_output=True, text=True).stdout)
+    # The first run may download every package.
+    run = subprocess.run(command, cwd=ROOT, check=True, capture_output=True, text=True, timeout=900)
+    meta = json.loads(run.stdout)
     linked = shipped(meta)
     own = set(meta["workspace_members"])
     bodies = {}
